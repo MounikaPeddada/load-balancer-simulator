@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Load Balance Simulator</title>
+<style>
+:root{--bg:#F5EFDF;--s:#FBF7EC;--e:#FFFDF6;--b:#DDD3BB;--teal:#0B7A68;--blue:#1F63C4;--amber:#9A6400;--red:#C22F2F;--t:#1F2933;--m:#66675F;--mono:ui-monospace,"Cascadia Code",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--t);font:13px/1.45 Inter,Geist,system-ui,sans-serif}
+nav,.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+nav{padding:10px 16px;background:var(--s);border-bottom:1px solid var(--b)}
+nav h1{display:flex;align-items:center;gap:12px;font-size:24px;font-weight:800;margin:0 auto 0 0;padding:6px 16px 6px 8px;border:1px solid var(--b);border-radius:6px;background:var(--e)}
+main{padding:12px;display:grid;gap:12px;grid-template-columns:repeat(12,minmax(0,1fr))}
+section{grid-column:span 12;background:var(--s);border:1px solid var(--b);border-radius:4px;padding:12px;min-width:0}
+h2{font-size:16px;font-weight:800;margin:-12px -12px 12px;padding:10px 14px;background:#EFE6CF;border-bottom:1px solid var(--b);border-left:4px solid var(--teal)}
+.half{grid-column:span 6}.third{grid-column:span 4}
+button,select{font:inherit;color:var(--t);background:var(--e);border:1px solid var(--b);border-radius:3px;padding:5px 10px;cursor:pointer}
+button:hover{border-color:var(--blue)}button:disabled{opacity:.4;cursor:default}
+button.on{background:var(--teal);color:#fff}
+:focus-visible{outline:2px solid var(--blue)}
+input{accent-color:var(--teal);vertical-align:middle}
+.m,td,output,.v{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.muted{color:var(--m)}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:1px;background:var(--b);padding:0}
+.metrics div{background:var(--s);padding:10px 12px}
+.v{display:block;font-size:24px}
+#lb{width:220px;margin:auto;text-align:center;background:var(--e);border:1px solid var(--blue);border-radius:4px;padding:10px}
+#stem{width:2px;height:16px;margin:auto;background:var(--teal)}
+.node{position:relative}
+.node::before{content:"";position:absolute;left:50%;top:-19px;height:16px;border-left:2px dashed var(--c)}
+#servers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px 12px;padding-top:19px;border-top:2px solid var(--teal)}
+.node{--c:var(--teal);background:var(--e);border:1px solid var(--b);border-top:3px solid var(--c);border-radius:4px;padding:10px;transition:border-color .3s}
+.node.warn{--c:var(--amber)}.node.down{--c:var(--red)}.node.rec{--c:var(--blue)}
+.node.hit{border-color:var(--c)}
+.state{color:var(--c);margin-left:auto}
+dl{display:grid;grid-template-columns:1fr auto;margin:8px 0;gap:2px}dt{color:var(--m)}dd{margin:0;font-family:var(--mono)}
+.seg{display:flex;gap:2px;height:14px;margin-bottom:10px}.seg i{flex:1;background:var(--b)}.seg i.u{background:var(--c)}
+.hbar{display:grid;grid-template-columns:64px 1fr 70px;gap:8px;align-items:center;margin:8px 0}
+.hbar s{height:8px;background:var(--b)}.hbar s i{display:block;height:100%;background:var(--blue);transition:width .3s}
+svg.line{width:100%;height:100px;border-bottom:1px solid var(--b)}
+polyline{fill:none;stroke-width:1.5;vector-effect:non-scaling-stroke}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--b)}th{color:var(--m);font-weight:500}
+.SUCCESS{color:var(--teal)}.DROPPED{color:var(--amber)}.FAILED{color:var(--red)}
+.dot{position:fixed;width:8px;height:8px;border-radius:2px;pointer-events:none;z-index:2}
+@media(max-width:900px){.half,.third{grid-column:span 12}}
+@media(max-width:900px){#servers{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){#servers{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+section,nav h1,#lb,button,select{border:2px solid #CDB994}
+nav{border-bottom:2px solid #CDB994}
+.node{border:2px solid #CDB994;border-top:4px solid var(--c)}
+.node.hit{border-color:var(--c)}
+.metrics{gap:2px;background:#CDB994}
+h2{border-bottom:2px solid #CDB994}
+section,nav h1,#lb,.node{box-shadow:0 2px 8px rgba(92,70,40,.14)}
+</style>
+</head>
+<body>
+<nav>
+  <h1><svg width="44" height="44" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="23" fill="#24201C"/><g fill="none" stroke="#E2C98F" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15Q17 17 24 13Q31 17 38 15M24 10V36M17 37H31"/><path d="M11 15L6 27H16ZM37 15L32 27H42ZM6 27a5 4 0 0 0 10 0M32 27a5 4 0 0 0 10 0"/></g></svg>Load Balance Simulator</h1>
+  <span id="health" role="status"></span><span id="run" class="m"></span><span id="clock" class="m muted"></span>
+  <button id="gear" aria-label="Settings">⚙</button>
+  <label id="settings" hidden><input type="checkbox" id="packets" checked> Animate packets</label>
+  <button id="reset">Reset simulation</button>
+</nav>
+<main>
+<section>
+  <div class="bar">
+    <span><button id="auto" class="on">Automatic</button><button id="manual">Manual</button></span>
+    <label>Target rate <input type="range" id="rps" min="0" max="100" value="20"> <output id="rpsOut">20</output> req/s</label>
+    <select id="algo" aria-label="Algorithm"><option value="rr">Round Robin</option><option value="least">Least Connections</option><option value="hash">IP Hash</option><option value="time">Least Response Time</option></select>
+    <label>Send to <select id="target"><option value="lb">Load balancer decides</option><option value="0">S1</option><option value="1">S2</option><option value="2">S3</option><option value="3">S4</option><option value="random">Random server</option></select></label>
+    <label>Requests <input type="number" id="count" min="1" max="500" value="1" style="width:72px;font:inherit;padding:4px 6px;border:2px solid #CDB994;border-radius:3px"></label>
+    <button id="send">Send Request</button>
+    <label><input type="checkbox" id="hold" checked> Keep manual requests active</label><button id="pause">Pause</button>
+  </div>
+  <div id="about" class="muted" style="margin-top:8px"></div>
+</section>
+<section class="metrics" id="metrics"></section>
+<section>
+  <h2>Live topology</h2>
+  <div id="lb"><b>Load balancer</b><div id="lbAlgo" class="muted"></div></div>
+  <div id="stem"></div>
+  <div id="servers"></div>
+  <div id="last" class="m muted" style="margin-top:8px" aria-live="polite"></div>
+</section>
+<section class="half"><h2>Arrivals per second, last 60 s</h2><svg class="line" id="c1" viewBox="0 0 59 100" preserveAspectRatio="none"></svg><span id="n1" class="muted"></span></section>
+<section class="half"><h2><span class="SUCCESS">Completed</span> vs <span class="DROPPED">dropped and failed</span> per second</h2><svg class="line" id="c2" viewBox="0 0 59 100" preserveAspectRatio="none"></svg><span id="n2" class="muted"></span></section>
+<section class="third"><h2>Utilization</h2><div id="util"></div></section>
+<section class="third"><h2>Average latency by server</h2><div id="lat"></div></section>
+<section class="third"><h2>Requests assigned</h2><div id="dist"></div></section>
+<section><h2>Last 10 requests</h2><div class="scroll"><table id="log"></table></div></section>
+<section><h2>Algorithm comparison</h2>
+  <p class="muted">30 simulated seconds of identical traffic at your current rate and server setup.</p>
+  <button id="compare">Run comparison</button><div class="scroll"><table id="table"></table></div></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const names = {rr:"Round Robin", least:"Least Connections", hash:"IP Hash", time:"Least Response Time"};
+const about = {rr:"Gives requests to the servers in turn: 1, 2, 3, 4, then 1 again. Full and crashed servers are skipped.",
+  least:"Routes to the server with the fewest requests in progress.",
+  hash:"Hashes the client IP, so a client keeps its server while the set of healthy servers is unchanged.",
+  time:"Routes to the lowest recent response time, weighted by current load."};
+const config = [["S1",10,600],["S2",10,900],["S3",10,1400],["S4",10,700]].map(([name,capacity,base]) => ({name,capacity,base,down:false,rec:0}));
+let sim, manual=false, paused=false, owed=0, ticks=0, log=[], history=[], mark;
+
+function newSim(algo, rand){
+  return {algo,rand,turn:0,rr:0,total:0,done:0,dropped:0,moved:0,latency:0,
+    servers:config.map(c => ({c,avg:c.base,active:[],sent:0,done:0,sum:0}))};
+}
+const hash = t => [...t].reduce((h,ch) => (h*31 + ch.charCodeAt(0)) >>> 0, 0);
+function pick(m, ip){
+  if (m.algo === "rr"){
+    for (let k=0;k<m.servers.length;k++){
+      const i = (m.rr+k) % m.servers.length, s = m.servers[i];
+      if (!s.c.down && !s.c.rec && s.active.length < s.c.capacity){ m.rr = i+1; return s; }
+    }
+    return m.servers.find(s => !s.c.down && !s.c.rec) || null;
+  }
+  const up = m.servers.filter(s => !s.c.down && !s.c.rec);
+  if (!up.length) return null;
+  if (m.algo === "hash") return up[hash(ip) % up.length];
+  const free = up.filter(s => s.active.length < s.c.capacity);
+  if (!free.length) return up[0];
+  up.splice(0, up.length, ...free);
+  const score = m.algo === "least" ? s => s.active.length : s => s.avg*(1 + s.active.length/s.c.capacity);
+  const start = m.turn++ % up.length;
+  let best = up[start];
+  for (let k=1;k<up.length;k++){ const s = up[(start+k)%up.length]; if (score(s) < score(best)) best = s; }
+  return best;
+}
+function request(m, slow, target = "lb"){
+  const ip = "10.0.0." + (11 + Math.floor(m.rand()*12)), jitter = .8 + m.rand()*.4;
+  const up = m.servers.filter(x => !x.c.down && !x.c.rec);
+  const s = target === "lb" ? pick(m, ip) : target === "random" ? up[Math.floor(m.rand()*up.length)] : m.servers[target];
+  const r = {id:++m.total, ip, s, before:s ? s.active.length : null, status:"DROPPED"};
+  if (!s || s.c.down || s.c.rec || r.before >= s.c.capacity){ m.dropped++; return r; }
+  r.time = s.c.base*(1 + r.before/s.c.capacity)*jitter;
+  r.service = r.time; r.slow = slow; r.left = r.time*slow; r.status = "IN FLIGHT";
+  s.active.push(r); s.sent++;
+  return r;
+}
+function retry(m, r){
+  const t = pick(m, r.ip), spent = r.time - r.left/r.slow;
+  if (!t || t.active.length >= t.c.capacity){ r.status = "FAILED"; m.dropped++; return; }
+  r.s = t; r.before = t.active.length; r.retried = true;
+  r.service = t.c.base*(1 + r.before/t.c.capacity)*(.8 + m.rand()*.4);
+  r.time = spent + r.service; r.left = r.service*r.slow;
+  t.active.push(r); t.sent++; m.moved++;
+}
+function advance(m){
+  for (const s of m.servers) s.active = s.active.filter(r => {
+    if (r.held && m === sim && $("hold").checked) return true;
+    if ((r.left -= 100) > 0) return true;
+    r.status = "SUCCESS"; m.done++; m.latency += r.time; s.done++; s.sum += r.service;
+    s.avg = .8*s.avg + .2*r.service;
+    return false;
+  });
+}
+function send(target){
+  const r = request(sim, manual ? 5 : 1, target);
+  r.held = manual;
+  r.at = (ticks/10).toFixed(1) + "s";
+  log = [r, ...log].slice(0,10);
+  $("last").textContent = `#${r.id} ${r.ip} → ${r.s ? r.s.c.name : "no healthy server"}${r.status === "DROPPED" ? " (dropped)" : ""}`;
+  if (r.s) fly(r);
+}
+function fly(r){
+  if (!$("packets").checked || matchMedia("(prefers-reduced-motion: reduce)").matches || document.querySelectorAll(".dot").length > 20) return;
+  const i = sim.servers.indexOf(r.s), a = $("lb").getBoundingClientRect(), b = $("s"+i).getBoundingClientRect();
+  const dot = document.body.appendChild(document.createElement("div"));
+  dot.className = "dot";
+  dot.style.background = r.status === "DROPPED" ? "var(--amber)" : "var(--teal)";
+  dot.animate([{left:a.left+a.width/2+"px",top:a.bottom+"px"},{left:b.left+b.width/2+"px",top:b.top+"px"}],{duration:500,fill:"forwards"}).onfinish = () => dot.remove();
+  $("s"+i).classList.add("hit");
+  setTimeout(() => $("s"+i).classList.remove("hit"), 250);
+}
+function build(){
+  $("servers").innerHTML = config.map((c,i) => `<div class="node" id="s${i}">
+    <div class="bar"><b class="m">${c.name}</b><span class="state" id="st${i}"></span></div>
+    <dl><dt>Recent latency</dt><dd id="l${i}"></dd><dt>Active / capacity</dt><dd id="a${i}"></dd><dt>Utilization</dt><dd id="p${i}"></dd></dl>
+    <div class="seg" id="g${i}"></div>
+    <div class="bar"><button data-i="${i}" data-act="less" aria-label="Lower capacity">− cap</button><button data-i="${i}" data-act="more" aria-label="Raise capacity">+ cap</button><button data-i="${i}" data-act="crash" id="x${i}"></button></div></div>`).join("");
+}
+const bars = (values, max, unit) => values.map((v,i) => `<div class="hbar"><span class="m">${config[i].name}</span><s><i style="display:block;width:${Math.min(100,v/(max||1)*100)}%"></i></s><span class="m">${Math.round(v)}${unit}</span></div>`).join("");
+const line = (key, max, color) => `<polyline stroke="var(--${color})" points="${history.map((h,i) => `${i+60-history.length},${100-h[key]/max*95}`).join(" ")}"/>`;
+const average = m => m.done ? Math.round(m.latency/m.done) + " ms" : "—";
+
+function sample(){
+  const prev = mark || {total:0,done:0,dropped:0};
+  history = [...history, {in:sim.total-prev.total, ok:sim.done-prev.done, bad:sim.dropped-prev.dropped,
+    lat:sim.done ? sim.latency/sim.done : 0}].slice(-60);
+  mark = {total:sim.total,done:sim.done,dropped:sim.dropped};
+}
+function draw(){
+  const now = history.at(-1) || {in:0,lat:0}, old = history.at(-6);
+  const trend = k => old ? (now[k] > old[k] ? " ▲ vs 5 s ago" : now[k] < old[k] ? " ▼ vs 5 s ago" : " steady") : "";
+  const ended = sim.done + sim.dropped;
+  $("metrics").innerHTML = [["Total requests",sim.total],["Completed",sim.done,"Success rate " + (ended ? (sim.done/ended*100).toFixed(1)+"%" : "—")],["Redirected",sim.moved,"after a server crash"],["Dropped or failed",sim.dropped],
+    ["Average latency",average(sim),trend("lat")],["Arrivals / s",now.in,trend("in")]]
+    .map(([k,v,t]) => `<div><span class="muted">${k}</span><span class="v">${v}</span><span class="muted">${t||"&nbsp;"}</span></div>`).join("");
+  let healthy = 0;
+  sim.servers.forEach((s,i) => {
+    const c = s.c, used = s.active.length, p = used/c.capacity;
+    const state = c.down ? ["down","✕ Crashed"] : c.rec ? ["rec","↻ Recovering"] : p >= .7 ? ["warn","▲ Under pressure"] : ["ok","● Healthy"];
+    if (!c.down && !c.rec) healthy++;
+    const el = $("s"+i);
+    ["down","rec","warn"].forEach(k => el.classList.toggle(k, state[0] === k));
+    $("st"+i).textContent = state[1];
+    $("l"+i).textContent = Math.round(s.avg) + " ms";
+    $("a"+i).textContent = `${used} / ${c.capacity}`;
+    $("p"+i).textContent = Math.round(p*100) + "%";
+    const label = c.down ? "Recover" : "Crash";
+    if ($("x"+i).textContent !== label) $("x"+i).textContent = label;
+    $("g"+i).innerHTML = Array.from({length:Math.max(used,c.capacity)},(_,k) => `<i class="${k<used?"u":""}"></i>`).join("");
+  });
+  $("health").textContent = `${healthy}/${config.length} servers available`;
+  $("health").className = healthy === config.length ? "SUCCESS" : healthy ? "DROPPED" : "FAILED";
+  $("run").textContent = paused ? "PAUSED" : "RUNNING";
+  $("clock").textContent = "T+" + (ticks/10).toFixed(1) + "s";
+  const m1 = Math.max(1,...history.map(h => h.in)), m2 = Math.max(1,...history.map(h => Math.max(h.ok,h.bad)));
+  $("c1").innerHTML = line("in",m1,"blue"); $("n1").textContent = "Peak " + m1;
+  $("c2").innerHTML = line("ok",m2,"teal") + line("bad",m2,"amber"); $("n2").textContent = "Peak " + m2;
+  $("util").innerHTML = bars(sim.servers.map(s => s.active.length/s.c.capacity*100),100,"%");
+  const lats = sim.servers.map(s => s.done ? s.sum/s.done : 0), sent = sim.servers.map(s => s.sent);
+  $("lat").innerHTML = bars(lats,Math.max(...lats)," ms");
+  $("dist").innerHTML = bars(sent,Math.max(...sent),"");
+  $("log").innerHTML = "<tr><th>ID</th><th>Sent at</th><th>Client IP</th><th>Server</th><th>Load before</th><th>Response time</th><th>Status</th></tr>" +
+    log.map(r => `<tr><td>#${r.id}</td><td>${r.at}</td><td>${r.ip}</td><td>${r.s?r.s.c.name:"—"}${r.retried?" (resent)":""}</td><td>${r.before??"—"}</td><td>${r.status==="SUCCESS"?Math.round(r.time)+" ms":"—"}</td><td class="${r.status}">${r.status}</td></tr>`).join("");
+}
+function reset(){
+  sim = newSim($("algo").value, Math.random);
+  log = []; history = []; mark = null; owed = ticks = 0;
+  $("last").textContent = "";
+  $("about").textContent = about[sim.algo];
+  $("lbAlgo").textContent = names[sim.algo];
+  draw();
+}
+function setMode(v){
+  manual = v; owed = 0;
+  $("manual").classList.toggle("on",v); $("auto").classList.toggle("on",!v);
+}
+function compare(){
+  const rps = Number($("rps").value);
+  $("table").innerHTML = "<tr><th>Algorithm</th><th>Average latency</th><th>Dropped</th></tr>" + Object.keys(names).map(a => {
+    let seed = 7, due = 0;
+    const m = newSim(a, () => (seed = seed*16807 % 2147483647)/2147483647);
+    for (let t=0;t<300;t++){ advance(m); for (due += rps/10; due >= 1; due--) request(m,1); }
+    return `<tr><td>${names[a]}</td><td>${average(m)}</td><td>${m.dropped} of ${m.total}</td></tr>`;
+  }).join("");
+}
+$("servers").onclick = e => {
+  const {i,act} = e.target.dataset;
+  if (!act) return;
+  const c = config[i], s = sim.servers[i];
+  if (act === "more") c.capacity = Math.min(30,c.capacity+1);
+  if (act === "less") c.capacity = Math.max(1,c.capacity-1);
+  if (act === "crash"){
+    if (c.down){ c.down = false; c.rec = 30; }
+    else { c.down = true; c.rec = 0; const lost = s.active; s.active = []; lost.forEach(r => retry(sim, r)); $("last").textContent = `${c.name} crashed: ${lost.filter(r => r.status !== "FAILED").length} requests resent, ${lost.filter(r => r.status === "FAILED").length} failed`; }
+  }
+  draw();
+};
+$("auto").onclick = () => setMode(false);
+$("manual").onclick = () => setMode(true);
+$("send").onclick = () => {
+  const n = Math.min(500, Math.max(1, Math.floor(Number($("count").value)) || 1)), target = $("target").value;
+  $("count").value = n;
+  const before = sim.dropped;
+  for (let i=0;i<n;i++) send(target);
+  const lost = sim.dropped - before;
+  $("last").textContent = `Sent ${n} to ${$("target").selectedOptions?.[0].text}: ${n-lost} accepted, ${lost} dropped`;
+  draw();
+};
+$("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ? "Resume" : "Pause"; document.body.classList.toggle("paused",paused); draw(); };
+$("gear").onclick = () => $("settings").hidden = !$("settings").hidden;
+$("reset").onclick = () => {
+  config.forEach(c => Object.assign(c,{capacity:10,down:false,rec:0}));
+  setMode(true); reset();
+};
+$("algo").onchange = reset;
+$("rps").oninput = e => $("rpsOut").textContent = e.target.value;
+$("compare").onclick = compare;
+build(); setMode(true); reset();
+setInterval(() => {
+  if (paused) return;
+  ticks++;
+  config.forEach(c => { if (c.rec) c.rec--; });
+  advance(sim);
+  if (!manual) for (owed += Number($("rps").value)/10; owed >= 1; owed--) send();
+  if (ticks % 10 === 0) sample();
+  draw();
+}, 100);
+</script>
+</body>
+</html>
